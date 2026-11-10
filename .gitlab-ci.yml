@@ -1,0 +1,4 @@
+check-javascript:
+  image: node:24-alpine
+  script:
+    - node --check server.js
