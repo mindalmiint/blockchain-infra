@@ -1,4 +1,6 @@
 check-javascript:
+  tags:
+    - local-swarm
   image: node:24-alpine
   script:
     - node --check server.js
