@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   check-and-build:
@@ -65,3 +66,23 @@ jobs:
 
           sudo -n docker exec -i "$api" \
             node < tests/check-block.cjs
+      
+      - name: Publish application image
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+
+          docker_config=$(mktemp -d)
+          trap 'sudo -n rm -rf "$docker_config"' EXIT
+
+          printf '%s' "$REGISTRY_TOKEN" |
+            sudo -n docker --config "$docker_config" login ghcr.io \
+              --username "$REGISTRY_USER" \
+              --password-stdin
+
+          image="ghcr.io/mindalmiint/blockchain-infra:${GITHUB_SHA}"
+
+          sudo -n docker tag "block-api:${GITHUB_SHA}" "$image"
+          sudo -n docker --config "$docker_config" push "$image"
