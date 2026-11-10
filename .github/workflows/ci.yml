@@ -30,3 +30,38 @@ jobs:
           sudo -n docker build \
             --tag "block-api:${GITHUB_SHA}" \
             .
+
+      - name: Test block number update
+        run: |
+          set -euo pipefail
+
+          test_id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          network="ci-net-${test_id}"
+          anvil="ci-anvil-${test_id}"
+          api="ci-api-${test_id}"
+
+          cleanup() {
+            sudo -n docker rm -f "$api" "$anvil" || true
+            sudo -n docker network rm "$network" || true
+          }
+
+          trap cleanup EXIT
+
+          sudo -n docker network create "$network"
+
+          sudo -n docker run -d \
+            --name "$anvil" \
+            --network "$network" \
+            --network-alias ci-anvil \
+            --entrypoint anvil \
+            ghcr.io/foundry-rs/foundry:stable \
+            --host 0.0.0.0 --port 8545 --no-mining
+
+          sudo -n docker run -d \
+            --name "$api" \
+            --network "$network" \
+            --env ANVIL_URL=http://ci-anvil:8545 \
+            "block-api:${GITHUB_SHA}"
+
+          sudo -n docker exec -i "$api" \
+            node < tests/check-block.cjs
