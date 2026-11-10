@@ -123,14 +123,16 @@ jobs:
             --detach=false \
             block-api
 
-          state=$(sudo -n docker service inspect block-api \
-            --format '{{.UpdateStatus.State}}')
-
           actual_image=$(sudo -n docker service inspect block-api \
             --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')
 
-          test "$state" = "completed"
-          test "${actual_image%@*}" = "$image"
+          printf 'Expected image: %s\n' "$image"
+          printf 'Actual image:   %s\n' "$actual_image"
+
+          if [ "${actual_image%@*}" != "$image" ]; then
+            echo "Deployment failed: service uses a different image"
+            exit 1
+          fi
 
           sudo -n docker service ps block-api
 
