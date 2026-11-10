@@ -1,4 +1,4 @@
-name: Check and build application
+name: Check build and deploy application
 
 on:
   push:
@@ -9,10 +9,14 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: blockchain-swarm
+  cancel-in-progress: false
+
 jobs:
-  check-and-build:
+  check-build-deploy:
     runs-on: [self-hosted, linux, ARM64, local-swarm]
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Get source code
@@ -66,7 +70,7 @@ jobs:
 
           sudo -n docker exec -i "$api" \
             node < tests/check-block.cjs
-      
+
       - name: Publish application image
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -86,3 +90,52 @@ jobs:
 
           sudo -n docker tag "block-api:${GITHUB_SHA}" "$image"
           sudo -n docker --config "$docker_config" push "$image"
+
+      - name: Deploy application to Swarm
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          docker_config=$(mktemp -d)
+          trap 'sudo -n rm -rf "$docker_config"' EXIT
+
+          printf '%s' "$REGISTRY_TOKEN" |
+            sudo -n docker --config "$docker_config" login ghcr.io \
+              --username mindalmiint \
+              --password-stdin
+
+          image="ghcr.io/mindalmiint/blockchain-infra:${GITHUB_SHA}"
+
+          sudo -n docker --config "$docker_config" service update \
+            --image "$image" \
+            --with-registry-auth \
+            --update-parallelism 1 \
+            --update-order stop-first \
+            --update-delay 5s \
+            --update-monitor 45s \
+            --update-failure-action rollback \
+            --health-cmd "node -e \"fetch('http://127.0.0.1:3000/block').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\"" \
+            --health-interval 10s \
+            --health-timeout 5s \
+            --health-start-period 10s \
+            --health-retries 3 \
+            --detach=false \
+            block-api
+
+          state=$(sudo -n docker service inspect block-api \
+            --format '{{.UpdateStatus.State}}')
+
+          actual_image=$(sudo -n docker service inspect block-api \
+            --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')
+
+          test "$state" = "completed"
+          test "${actual_image%@*}" = "$image"
+
+          sudo -n docker service ps block-api
+
+          curl --fail --silent --show-error \
+            --retry 5 --retry-delay 2 --retry-connrefused \
+            http://127.0.0.1:8080/block
+
+          printf '\n'

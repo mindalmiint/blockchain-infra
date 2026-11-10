@@ -36,7 +36,7 @@ const server = http.createServer(async (request, response) => {
     }
 
     const block = Number.parseInt(data.result, 16);
-    response.end(JSON.stringify({ block }));
+    response.end(JSON.stringify({ block, version: '2' }));
   } catch (error) {
     console.error('Ошибка при запросе к Anvil:', error.message);
     response.writeHead(502);
