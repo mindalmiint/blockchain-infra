@@ -1,4 +1,4 @@
-name: Check JavaScript
+name: Check and build application
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  check-javascript:
+  check-and-build:
     runs-on: [self-hosted, linux, ARM64, local-swarm]
     timeout-minutes: 10
 
@@ -24,3 +24,9 @@ jobs:
             -w /app \
             node:24-alpine \
             node --check server.js
+
+      - name: Build application image
+        run: |
+          sudo -n docker build \
+            --tag "block-api:${GITHUB_SHA}" \
+            .
