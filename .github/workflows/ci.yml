@@ -1,0 +1,26 @@
+name: Check JavaScript
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-javascript:
+    runs-on: [self-hosted, linux, ARM64, local-swarm]
+    timeout-minutes: 10
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v6
+
+      - name: Check JavaScript syntax
+        run: |
+          sudo -n docker run --rm \
+            -v "$GITHUB_WORKSPACE:/app:ro" \
+            -w /app \
+            node:24-alpine \
+            node --check server.js
